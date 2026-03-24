@@ -3,6 +3,9 @@ dist/
 build/
 .env
 .env.*
+.venv/
+backend/data/raw/*
+backend/data/processed/*
 __pycache__/
 *.pyc
 .ipynb_checkpoints/

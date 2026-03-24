@@ -1,114 +1,119 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useChatStore } from '../store/chatStore';
+import React, { useEffect, useRef, useState } from 'react';
+import { MODEL_OPTIONS, useChatStore } from '../store/chatStore';
+import { useChatStream } from '../hooks/useChatStream';
+
+function modelLabel(modelId) {
+  return MODEL_OPTIONS.find((option) => option.id === modelId)?.label || modelId;
+}
+
+function supportTone(level) {
+  if (level === 'supported') return 'border-green-400/25 bg-green-500/10 text-green-300';
+  if (level === 'partial') return 'border-amber-400/25 bg-amber-500/10 text-amber-300';
+  if (level === 'not_supported') return 'border-zinc-400/25 bg-zinc-500/10 text-zinc-300';
+  return 'border-white/10 bg-white/5 text-white';
+}
 
 export default function ChatArea({ onOpenAddSources }) {
-  const { 
-    chats, activeChat, createChat, addMessage, addSources,
-    toggleSidebar, toggleSources, 
-    selectedModel, setModel, settings
+  const {
+    chats,
+    activeChat,
+    toggleSidebar,
+    toggleSources,
+    selectedModel,
+    setModel,
+    settings,
+    documents,
+    apiStatus,
   } = useChatStore();
+  const { sendMessage, isStreaming } = useChatStream();
 
   const [inputVal, setInputVal] = useState('');
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
-  const [isSimulating, setIsSimulating] = useState(false);
-  
+  const [chatError, setChatError] = useState('');
+
   const messagesEndRef = useRef(null);
-  const textareaRef = useRef(null);
 
-  const currentChat = chats.find(c => c.id === activeChat);
+  const currentChat = chats.find((chat) => chat.id === activeChat);
   const messages = currentChat?.messages || [];
+  const selectedDocuments = documents.filter((document) => document.selected && document.status === 'ready');
 
-  // Scroll to bottom
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isSimulating]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isStreaming]);
 
-  const handleSend = () => {
-    if (!inputVal.trim()) return;
-    
-    let chatId = activeChat;
-    if (!chatId) {
-       chatId = createChat(inputVal.slice(0, 40) + (inputVal.length > 40 ? '…' : ''));
-    }
-    
-    addMessage(chatId, 'user', inputVal);
-    const userMsg = inputVal;
+  async function handleSend() {
+    if (!inputVal.trim() || isStreaming) return;
+    setChatError('');
+    const message = inputVal;
     setInputVal('');
-    
-    // Simulate thinking
-    setIsSimulating(true);
-    setTimeout(() => {
-      setIsSimulating(false);
-      const responses = [
-        { content: `Based on the available sources, here's what I found regarding "${userMsg}". The documents indicate relevant information that supports this query. Please note that this is a demo response — connect the backend API for real RAG-powered answers.`, sources: ['Document_1.pdf', 'Notes_v2.md'] },
-        { content: `I've analyzed the indexed documents for your query. The key findings suggest multiple relevant sections across your knowledge base. Full RAG pipeline integration will enable precise, cited responses.`, sources: ['Report_2024.pdf'] },
-        { content: `Your question touches on several areas covered in the uploaded sources. Once the backend RAG pipeline is active, I'll provide exact citations with page references.`, sources: ['Data_Analysis.xlsx', 'Summary.txt'] },
-      ];
-      const resp = responses[Math.floor(Math.random() * responses.length)];
-      addMessage(chatId, 'assistant', resp.content, resp.sources);
-      if (resp.sources) {
-        addSources(resp.sources);
-      }
-    }, 1500 + Math.random() * 1000);
-  };
+    try {
+      await sendMessage(message);
+    } catch (error) {
+      setInputVal(message);
+      setChatError(error.message);
+    }
+  }
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
+  function handleKeyDown(event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
       handleSend();
     }
-  };
+  }
 
-  const copyText = (text) => {
+  function copyText(text) {
     navigator.clipboard.writeText(text);
-  };
+  }
 
-  const exportChat = () => {
+  function exportChat() {
     if (!currentChat || currentChat.messages.length === 0) return;
-    const text = currentChat.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}\n`).join('\n---\n\n');
+    const text = currentChat.messages
+      .map((message) => `[${message.role.toUpperCase()}]\n${message.content}\n`)
+      .join('\n---\n\n');
     const blob = new Blob([text], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `nexus-chat-${currentChat.title.replace(/[^a-z0-9]/gi, '_')}.txt`;
-    a.click();
-  };
+    const anchor = document.createElement('a');
+    anchor.href = URL.createObjectURL(blob);
+    anchor.download = `nexus-chat-${currentChat.title.replace(/[^a-z0-9]/gi, '_')}.txt`;
+    anchor.click();
+  }
 
   return (
     <>
-      {/* Header */}
-      <header className="h-14 flex-shrink-0 flex items-center justify-between px-5 border-b border-[var(--border-color)]">
+      <header className="flex h-14 flex-shrink-0 items-center justify-between border-b border-[var(--border-color)] px-5">
         <div className="flex items-center gap-3">
-          <button onClick={toggleSidebar} className="p-1.5 text-[var(--text-secondary)] hover:text-white hover:bg-[var(--hover-state)] rounded-lg transition-colors">
+          <button onClick={toggleSidebar} className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white">
             <span className="material-symbols-outlined text-xl">menu</span>
           </button>
 
-          {/* Model Selector */}
           <div className="relative">
-            <button 
-              onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
-              className="flex items-center gap-2 text-xs font-bold text-white hover:bg-[var(--hover-state)] px-3 py-1.5 rounded-lg border border-[var(--border-color)] transition-colors bg-[var(--bg-card)]"
+            <button
+              onClick={() => setModelDropdownOpen((open) => !open)}
+              className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[var(--hover-state)]"
             >
-              <span className="w-2 h-2 rounded-full bg-green-400"></span>
-              <span>{selectedModel}</span>
+              <span className={`h-2 w-2 rounded-full ${apiStatus === 'online' || apiStatus === 'streaming' ? 'bg-green-400' : 'bg-amber-400'}`}></span>
+              <span>{modelLabel(selectedModel)}</span>
               <span className="material-symbols-outlined text-sm">expand_more</span>
             </button>
-            
+
             {modelDropdownOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setModelDropdownOpen(false)}></div>
-                <div className="absolute top-10 left-0 w-60 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl shadow-2xl z-50 overflow-hidden">
-                  <div className="p-2 space-y-0.5">
-                    {['Groq — Llama 3', 'OpenRouter — Mistral', 'OpenRouter — Gemma 2'].map(m => (
-                      <button 
-                        key={m}
-                        onClick={() => { setModel(m); setModelDropdownOpen(false); }}
-                        className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-[var(--hover-state)] text-[var(--text-primary)] transition-colors flex items-center justify-between"
+                <div className="absolute left-0 top-10 z-50 w-72 overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl">
+                  <div className="space-y-0.5 p-2">
+                    {MODEL_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        onClick={() => {
+                          setModel(option.id);
+                          setModelDropdownOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--hover-state)]"
                       >
                         <div>
-                          <div className="font-semibold">{m}</div>
-                          <div className="text-[10px] text-[var(--text-secondary)]">Free Option</div>
+                          <div className="font-semibold">{option.label}</div>
+                          <div className="text-[10px] text-[var(--text-secondary)]">{option.note}</div>
                         </div>
-                        {selectedModel === m && <span className="material-symbols-outlined text-green-400 text-base">check_circle</span>}
+                        {selectedModel === option.id && <span className="material-symbols-outlined text-base text-green-400">check_circle</span>}
                       </button>
                     ))}
                   </div>
@@ -116,95 +121,119 @@ export default function ChatArea({ onOpenAddSources }) {
               </>
             )}
           </div>
+
+          <div className="hidden rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-[var(--text-secondary)] md:block">
+            {selectedDocuments.length} docs selected
+          </div>
         </div>
 
         <div className="flex items-center gap-1">
-          <button onClick={toggleSources} className="p-2 text-[var(--text-secondary)] hover:text-white hover:bg-[var(--hover-state)] rounded-lg transition-colors" title="Toggle Sources">
+          <button onClick={toggleSources} className="rounded-lg p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white" title="Toggle Sources">
             <span className="material-symbols-outlined text-xl">library_books</span>
           </button>
-          <button onClick={exportChat} className="p-2 text-[var(--text-secondary)] hover:text-white hover:bg-[var(--hover-state)] rounded-lg transition-colors" title="Export Chat">
+          <button onClick={exportChat} className="rounded-lg p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white" title="Export Chat">
             <span className="material-symbols-outlined text-xl">download</span>
           </button>
         </div>
       </header>
 
-      {/* Chat Messages */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
+      <div className="custom-scrollbar flex-1 overflow-y-auto">
         {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center px-6">
-            <div className="mb-6"><span className="text-5xl font-black tracking-[-0.06em] text-white select-none">◆</span></div>
-            <h1 className="text-2xl font-bold text-white mb-2">Welcome to NEXUS</h1>
-            <p className="text-sm text-[var(--text-secondary)] max-w-md mb-8">Ask anything about your documents. NEXUS uses Retrieval-Augmented Generation to provide accurate, cited answers.</p>
-            <div className="grid grid-cols-2 gap-3 max-w-lg w-full">
+          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+            <div className="mb-6 select-none text-5xl font-black tracking-[-0.06em] text-white">N</div>
+            <h1 className="mb-2 text-2xl font-bold text-white">Welcome to NEXUS</h1>
+            <p className="mb-8 max-w-md text-sm text-[var(--text-secondary)]">
+              Upload documents, index chunks, then ask grounded questions with citations and retrieval evidence.
+            </p>
+            <div className="grid w-full max-w-lg grid-cols-2 gap-3">
               {[
-                { icon:'search', title:'Summarize my documents', doc:'Get a comprehensive overview' },
-                { icon:'trending_up', title:'Find key insights', doc:'Extract important data points' },
-                { icon:'compare_arrows', title:'Compare sections', doc:'Analyze differences across sources' },
-                { icon:'quiz', title:'Ask a question', doc:'Query your knowledge base' }
-              ].map((s, i) => (
-                <button 
-                  key={i} 
-                  onClick={() => setInputVal(s.title)}
-                  className="text-left p-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[var(--text-secondary)] transition-colors text-sm"
+                { icon: 'search', title: 'Summarize selected docs', doc: 'Generate a grounded overview' },
+                { icon: 'compare_arrows', title: 'Compare the selected documents', doc: 'Highlight differences and overlaps' },
+                { icon: 'quiz', title: 'What evidence supports this claim?', doc: 'Ask for auditable snippets' },
+                { icon: 'insights', title: 'Extract the main findings', doc: 'Focus on key sections' },
+              ].map((suggestion) => (
+                <button
+                  key={suggestion.title}
+                  onClick={() => setInputVal(suggestion.title)}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4 text-left text-sm transition-colors hover:border-[var(--text-secondary)]"
                 >
-                  <span className="material-symbols-outlined text-[var(--text-secondary)] text-lg mb-2 block">{s.icon}</span>
-                  <span className="text-white font-medium">{s.title}</span>
-                  <span className="text-[var(--text-secondary)] text-xs block mt-1">{s.doc}</span>
+                  <span className="material-symbols-outlined mb-2 block text-lg text-[var(--text-secondary)]">{suggestion.icon}</span>
+                  <span className="font-medium text-white">{suggestion.title}</span>
+                  <span className="mt-1 block text-xs text-[var(--text-secondary)]">{suggestion.doc}</span>
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <div className="max-w-3xl mx-auto py-8 px-6 space-y-6">
-            {messages.map((msg, i) => (
-              msg.role === 'user' ? (
-                <div key={i} className="flex items-start gap-4 flex-row-reverse">
-                  <div className="w-8 h-8 rounded-lg bg-[var(--hover-state)] border border-[var(--border-color)] flex items-center justify-center flex-shrink-0">
+          <div className="mx-auto max-w-3xl space-y-6 px-6 py-8">
+            {messages.map((message) => (
+              message.role === 'user' ? (
+                <div key={message.id} className="flex flex-row-reverse items-start gap-4">
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--hover-state)]">
                     <span className="material-symbols-outlined text-lg text-white">person</span>
                   </div>
                   <div className="max-w-[80%]">
-                      <div className="bg-[var(--hover-state)] p-4 rounded-2xl text-sm border border-[var(--border-color)] text-white whitespace-pre-wrap">{msg.content}</div>
+                    <div className="whitespace-pre-wrap rounded-2xl border border-[var(--border-color)] bg-[var(--hover-state)] p-4 text-sm text-white">
+                      {message.content}
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div key={i} className="flex items-start gap-4 group">
-                  <div className="w-8 h-8 rounded border border-[var(--border-color)] flex items-center justify-center bg-[var(--bg-card)] flex-shrink-0">
-                      <span className="material-symbols-outlined text-lg text-white">bolt</span>
+                <div key={message.id} className="group flex items-start gap-4">
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded border border-[var(--border-color)] bg-[var(--bg-card)]">
+                    <span className="material-symbols-outlined text-lg text-white">bolt</span>
                   </div>
                   <div className="flex-1 space-y-3">
-                    <div className="bg-[var(--bg-card)] border border-[var(--border-color)] p-5 rounded-2xl text-sm leading-relaxed text-[var(--text-primary)]">
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
-                        {msg.sources && msg.sources.length > 0 && (
-                          <div className="flex flex-wrap gap-2 mt-4">
-                            {msg.sources.map((s, j) => (
-                              <button key={j} className="flex items-center gap-1.5 px-2.5 py-1 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full text-[10px] font-bold text-[var(--text-secondary)] hover:border-white hover:text-white transition-colors uppercase tracking-tight">
-                                <span className="material-symbols-outlined text-[12px]">description</span>Source {j+1}: {s}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <div className="flex items-center gap-3 pt-3 mt-3 border-t border-[var(--border-color)]">
-                            <button onClick={() => copyText(msg.content)} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-secondary)] hover:text-white transition-colors">
-                                <span className="material-symbols-outlined text-sm">content_copy</span> Copy
-                            </button>
+                    <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 text-sm leading-relaxed text-[var(--text-primary)]">
+                      {message.supportLevel && (
+                        <div className={`mb-3 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest ${supportTone(message.supportLevel)}`}>
+                          {message.supportLevel.replace('_', ' ')}
                         </div>
+                      )}
+
+                      <p className="whitespace-pre-wrap">{message.content || (message.streaming ? 'Thinking...' : '')}</p>
+
+                      {message.citations?.length > 0 && (
+                        <div className="mt-4 space-y-2">
+                          {message.citations.map((citation) => (
+                            <div key={citation.chunk_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] p-3">
+                              <div className="mb-1 flex items-center justify-between gap-3">
+                                <div className="truncate text-[11px] font-bold uppercase tracking-widest text-white">
+                                  [{citation.source_number}] {citation.file_name}
+                                </div>
+                                <div className="text-[10px] text-[var(--text-secondary)]">
+                                  {citation.page ? `p. ${citation.page}` : 'n/a'}
+                                </div>
+                              </div>
+                              <div className="text-xs text-[var(--text-secondary)]">{citation.snippet}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex items-center gap-3 border-t border-[var(--border-color)] pt-3">
+                        <button onClick={() => copyText(message.content)} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-secondary)] transition-colors hover:text-white">
+                          <span className="material-symbols-outlined text-sm">content_copy</span>
+                          Copy
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
               )
             ))}
-            
-            {isSimulating && (
+
+            {isStreaming && (
               <div className="flex items-start gap-4">
-                <div className="w-8 h-8 rounded border border-[var(--border-color)] flex items-center justify-center bg-[var(--bg-card)] flex-shrink-0">
-                    <span className="material-symbols-outlined text-lg text-white">bolt</span>
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded border border-[var(--border-color)] bg-[var(--bg-card)]">
+                  <span className="material-symbols-outlined text-lg text-white">bolt</span>
                 </div>
-                <div className="bg-[var(--bg-card)] border border-[var(--border-color)] p-5 rounded-2xl">
-                    <div className="dot-pulse flex gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[var(--text-secondary)]"></span>
-                        <span className="w-2 h-2 rounded-full bg-[var(--text-secondary)]"></span>
-                        <span className="w-2 h-2 rounded-full bg-[var(--text-secondary)]"></span>
-                    </div>
+                <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5">
+                  <div className="dot-pulse flex gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--text-secondary)]"></span>
+                    <span className="h-2 w-2 rounded-full bg-[var(--text-secondary)]"></span>
+                    <span className="h-2 w-2 rounded-full bg-[var(--text-secondary)]"></span>
+                  </div>
                 </div>
               </div>
             )}
@@ -213,38 +242,44 @@ export default function ChatArea({ onOpenAddSources }) {
         )}
       </div>
 
-      {/* Input Area */}
       <div className="p-4 pt-2">
-        <div className="max-w-3xl mx-auto">
-          <div className="relative bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-2 focus-within:border-[var(--text-secondary)] transition-all flex flex-col">
-            <textarea 
-              ref={textareaRef}
+        <div className="mx-auto max-w-3xl">
+          <div className="flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2 transition-all focus-within:border-[var(--text-secondary)]">
+            <textarea
               value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
+              onChange={(event) => setInputVal(event.target.value)}
               onKeyDown={handleKeyDown}
-              className="w-full bg-transparent border-none focus:ring-0 text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] resize-none py-3 px-4 min-h-[52px] max-h-[160px] custom-scrollbar" 
-              placeholder="Ask NEXUS AI..." 
+              className="custom-scrollbar min-h-[52px] w-full resize-none border-none bg-transparent px-4 py-3 text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:ring-0"
+              placeholder="Ask NEXUS about your indexed documents..."
               rows={1}
             />
-            <div className="flex items-center justify-between px-3 pb-1 pt-0.5 mt-auto">
-              <span className="text-[10px] text-[var(--text-secondary)] font-medium tabular-nums">
+            <div className="mt-auto flex items-center justify-between px-3 pb-1 pt-0.5">
+              <div className="text-[10px] text-[var(--text-secondary)]">
                 {Math.ceil(inputVal.length / 4)} / {settings.maxTokens} tokens
-              </span>
+              </div>
               <div className="flex items-center gap-2">
-                <button onClick={onOpenAddSources} className="p-1.5 text-[var(--text-secondary)] hover:text-white transition-colors rounded-lg hover:bg-[var(--hover-state)]" title="Attach file">
-                    <span className="material-symbols-outlined text-xl">add_circle</span>
+                <button onClick={onOpenAddSources} className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white" title="Attach file">
+                  <span className="material-symbols-outlined text-xl">add_circle</span>
                 </button>
-                <button 
+                <button
                   onClick={handleSend}
-                  disabled={!inputVal.trim()}
-                  className="bg-white text-black p-1.5 rounded-lg hover:bg-[#D0D0D0] transition-colors active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed"
+                  disabled={!inputVal.trim() || isStreaming}
+                  className="rounded-lg bg-white p-1.5 text-black transition-colors hover:bg-[#D0D0D0] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
                 >
-                    <span className="material-symbols-outlined font-bold text-xl">arrow_upward</span>
+                  <span className="material-symbols-outlined text-xl font-bold">arrow_upward</span>
                 </button>
               </div>
             </div>
           </div>
-          <p className="text-center text-[10px] text-[var(--text-secondary)] mt-2">NEXUS may produce inaccurate information. Verify with cited sources.</p>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-secondary)]">
+            <div>
+              {selectedDocuments.length > 0
+                ? `${selectedDocuments.length} indexed documents selected for retrieval`
+                : 'Select ready documents from the Sources panel before asking a question.'}
+            </div>
+            <div>{chatError || 'Answers are grounded in retrieved snippets and may still need verification.'}</div>
+          </div>
         </div>
       </div>
     </>
