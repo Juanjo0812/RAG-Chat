@@ -1,12 +1,14 @@
+import { useRef } from 'react';
 import { useChatStore } from '../store/chatStore';
 import { streamChat } from '../api/client';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-export function useChatStream() {
+export function useChatStream({ onChatError } = {}) {
   const store = useChatStore();
+  const abortControllerRef = useRef(null);
 
-  async function sendMessage(rawMessage) {
+  async function sendMessage(rawMessage, { regenerate = false } = {}) {
     const message = rawMessage.trim();
     if (!message) return;
 
@@ -29,16 +31,20 @@ export function useChatStream() {
       content: item.content,
     }));
 
-    store.addMessage(chatId, {
-      id: uid(),
-      role: 'user',
-      content: message,
-      createdAt: Date.now(),
-    });
+    if (!regenerate) {
+      store.addMessage(chatId, {
+        id: uid(),
+        role: 'user',
+        content: message,
+        createdAt: Date.now(),
+      });
+    }
 
     const assistantMessageId = store.startAssistantMessage(chatId);
     store.clearCurrentRetrieval();
     store.setApiStatus('streaming');
+
+    abortControllerRef.current = new AbortController();
 
     try {
       await streamChat(
@@ -72,18 +78,53 @@ export function useChatStream() {
             const detail = payload?.detail || 'Streaming error.';
             store.failAssistantMessage(chatId, assistantMessageId, detail);
             store.setApiStatus('error');
+            onChatError?.(detail);
           },
         },
+        abortControllerRef.current.signal,
       );
     } catch (error) {
-      store.failAssistantMessage(chatId, assistantMessageId, error.message);
-      store.setApiStatus('error');
-      throw error;
+      if (error.name === 'AbortError') {
+        store.stopAssistantMessage(chatId, assistantMessageId);
+        store.setApiStatus('online');
+      } else {
+        store.failAssistantMessage(chatId, assistantMessageId, error.message);
+        store.setApiStatus('error');
+        onChatError?.(error.message);
+        throw error;
+      }
+    } finally {
+      abortControllerRef.current = null;
+    }
+  }
+
+  function stopGeneration() {
+    abortControllerRef.current?.abort();
+  }
+
+  async function regenerate() {
+    const currentChat = store.chats.find((chat) => chat.id === store.activeChat);
+    if (!currentChat) return;
+
+    const lastUserMessage = [...currentChat.messages].reverse().find((m) => m.role === 'user');
+    if (!lastUserMessage) return;
+
+    const lastAssistantMessage = [...currentChat.messages].reverse().find((m) => m.role === 'assistant');
+    if (lastAssistantMessage) {
+      store.removeMessage(store.activeChat, lastAssistantMessage.id);
+    }
+
+    try {
+      await sendMessage(lastUserMessage.content, { regenerate: true });
+    } catch {
+      // errors are surfaced via onChatError
     }
   }
 
   return {
     sendMessage,
+    stopGeneration,
+    regenerate,
     isStreaming: store.apiStatus === 'streaming',
   };
 }

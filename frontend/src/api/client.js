@@ -41,6 +41,22 @@ export function getIngestion(jobId) {
   return request(`/ingestions/${jobId}`);
 }
 
+export function listChats() {
+  return request('/chats');
+}
+
+export function getChatMessages(chatId) {
+  return request(`/chats/${chatId}/messages`);
+}
+
+export function deleteChat(chatId) {
+  return request(`/chats/${chatId}`, { method: 'DELETE' });
+}
+
+export function deleteDocument(documentId) {
+  return request(`/documents/${documentId}`, { method: 'DELETE' });
+}
+
 function parseEventBlock(block) {
   const lines = block.split('\n');
   let event = 'message';
@@ -54,17 +70,21 @@ function parseEventBlock(block) {
     }
   });
   const raw = dataLines.join('\n');
-  return {
-    event,
-    data: raw ? JSON.parse(raw) : {},
-  };
+  let data = {};
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    data = { detail: raw };
+  }
+  return { event, data };
 }
 
-export async function streamChat(payload, handlers) {
+export async function streamChat(payload, handlers, signal) {
   const response = await fetch(`${API_BASE}/chat/messages/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    signal,
   });
 
   if (!response.ok || !response.body) {

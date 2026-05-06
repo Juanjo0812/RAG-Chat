@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { deleteChat as apiDeleteChat, listChats } from '../api/client';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -54,13 +55,46 @@ export const useChatStore = create((set, get) => ({
 
   setActiveChat: (id) => set({ activeChat: id }),
 
-  deleteChat: (id) => set((state) => {
-    const chats = state.chats.filter((chat) => chat.id !== id);
-    return {
-      chats,
-      activeChat: state.activeChat === id ? (chats[0]?.id || null) : state.activeChat,
-    };
+  setChats: (sessions) => set((state) => {
+    const existingById = new Map(state.chats.map((chat) => [chat.id, chat]));
+    const merged = sessions.map((session) => {
+      const existing = existingById.get(session.id);
+      return {
+        ...session,
+        messages: existing ? existing.messages : [],
+        title: session.title || existing?.title || 'Untitled Chat',
+        createdAt: existing?.createdAt || session.created_at || Date.now(),
+      };
+    });
+    const newIds = new Set(sessions.map((s) => s.id));
+    const preserved = state.chats.filter((chat) => !newIds.has(chat.id));
+    return { chats: [...merged, ...preserved] };
   }),
+
+  loadChats: async () => {
+    try {
+      const payload = await listChats();
+      const sessions = payload.items || [];
+      get().setChats(sessions);
+    } catch {
+      // silently fail — chat list is not critical
+    }
+  },
+
+  deleteChat: async (id) => {
+    try {
+      await apiDeleteChat(id);
+    } catch {
+      // proceed with local removal even if API fails
+    }
+    set((state) => {
+      const chats = state.chats.filter((chat) => chat.id !== id);
+      return {
+        chats,
+        activeChat: state.activeChat === id ? (chats[0]?.id || null) : state.activeChat,
+      };
+    });
+  },
 
   clearAllChats: () => set({ chats: [], activeChat: null, currentRetrieval: null }),
 
@@ -144,6 +178,17 @@ export const useChatStore = create((set, get) => ({
     })),
   })),
 
+  stopAssistantMessage: (chatId, messageId) => set((state) => ({
+    chats: updateChat(state.chats, chatId, (chat) => ({
+      ...chat,
+      messages: chat.messages.map((message) => (
+        message.id === messageId
+          ? { ...message, streaming: false }
+          : message
+      )),
+    })),
+  })),
+
   failAssistantMessage: (chatId, messageId, error) => set((state) => ({
     chats: updateChat(state.chats, chatId, (chat) => ({
       ...chat,
@@ -157,6 +202,13 @@ export const useChatStore = create((set, get) => ({
             }
           : message
       )),
+    })),
+  })),
+
+  removeMessage: (chatId, messageId) => set((state) => ({
+    chats: updateChat(state.chats, chatId, (chat) => ({
+      ...chat,
+      messages: chat.messages.filter((message) => message.id !== messageId),
     })),
   })),
 

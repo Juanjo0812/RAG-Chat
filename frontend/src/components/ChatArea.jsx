@@ -25,17 +25,20 @@ export default function ChatArea({ onOpenAddSources }) {
     documents,
     apiStatus,
   } = useChatStore();
-  const { sendMessage, isStreaming } = useChatStream();
+  const [chatError, setChatError] = useState('');
+  const { sendMessage, stopGeneration, regenerate, isStreaming } = useChatStream({
+    onChatError: setChatError,
+  });
 
   const [inputVal, setInputVal] = useState('');
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
-  const [chatError, setChatError] = useState('');
 
   const messagesEndRef = useRef(null);
 
   const currentChat = chats.find((chat) => chat.id === activeChat);
   const messages = currentChat?.messages || [];
   const selectedDocuments = documents.filter((document) => document.selected && document.status === 'ready');
+  const lastAssistantMessageId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -48,9 +51,8 @@ export default function ChatArea({ onOpenAddSources }) {
     setInputVal('');
     try {
       await sendMessage(message);
-    } catch (error) {
+    } catch {
       setInputVal(message);
-      setChatError(error.message);
     }
   }
 
@@ -128,6 +130,15 @@ export default function ChatArea({ onOpenAddSources }) {
         </div>
 
         <div className="flex items-center gap-1">
+          {isStreaming && (
+            <button
+              onClick={stopGeneration}
+              className="rounded-lg border border-red-400/50 bg-red-500/10 p-2 text-red-400 transition-colors hover:bg-red-500/20"
+              title="Stop generation"
+            >
+              <span className="material-symbols-outlined text-xl">stop</span>
+            </button>
+          )}
           <button onClick={toggleSources} className="rounded-lg p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white" title="Toggle Sources">
             <span className="material-symbols-outlined text-xl">library_books</span>
           </button>
@@ -184,14 +195,14 @@ export default function ChatArea({ onOpenAddSources }) {
                     <span className="material-symbols-outlined text-lg text-white">bolt</span>
                   </div>
                   <div className="flex-1 space-y-3">
-                    <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 text-sm leading-relaxed text-[var(--text-primary)]">
+                    <div className={`rounded-2xl border p-5 text-sm leading-relaxed text-[var(--text-primary)] ${message.error ? 'border-red-400/25 bg-red-500/5' : 'border-[var(--border-color)] bg-[var(--bg-card)]'}`}>
                       {message.supportLevel && (
                         <div className={`mb-3 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest ${supportTone(message.supportLevel)}`}>
                           {message.supportLevel.replace('_', ' ')}
                         </div>
                       )}
 
-                      <p className="whitespace-pre-wrap">{message.content || (message.streaming ? 'Thinking...' : '')}</p>
+                      <p className={`whitespace-pre-wrap ${message.error ? 'text-red-300' : ''}`}>{message.content || (message.streaming ? 'Thinking...' : '')}</p>
 
                       {message.citations?.length > 0 && (
                         <div className="mt-4 space-y-2">
@@ -216,6 +227,12 @@ export default function ChatArea({ onOpenAddSources }) {
                           <span className="material-symbols-outlined text-sm">content_copy</span>
                           Copy
                         </button>
+                        {message.id === lastAssistantMessageId && !isStreaming && (
+                          <button onClick={() => { setChatError(''); regenerate(); }} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-secondary)] transition-colors hover:text-white">
+                            <span className="material-symbols-outlined text-sm">refresh</span>
+                            Regenerate
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -244,6 +261,11 @@ export default function ChatArea({ onOpenAddSources }) {
 
       <div className="p-4 pt-2">
         <div className="mx-auto max-w-3xl">
+          {chatError && (
+            <div className="mb-2 rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              {chatError}
+            </div>
+          )}
           <div className="flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2 transition-all focus-within:border-[var(--text-secondary)]">
             <textarea
               value={inputVal}
@@ -261,13 +283,23 @@ export default function ChatArea({ onOpenAddSources }) {
                 <button onClick={onOpenAddSources} className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white" title="Attach file">
                   <span className="material-symbols-outlined text-xl">add_circle</span>
                 </button>
-                <button
-                  onClick={handleSend}
-                  disabled={!inputVal.trim() || isStreaming}
-                  className="rounded-lg bg-white p-1.5 text-black transition-colors hover:bg-[#D0D0D0] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <span className="material-symbols-outlined text-xl font-bold">arrow_upward</span>
-                </button>
+                {isStreaming ? (
+                  <button
+                    onClick={stopGeneration}
+                    className="rounded-lg border border-red-400/50 bg-red-500/10 p-1.5 text-red-400 transition-colors hover:bg-red-500/20"
+                    title="Stop generation"
+                  >
+                    <span className="material-symbols-outlined text-xl font-bold">stop</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSend}
+                    disabled={!inputVal.trim()}
+                    className="rounded-lg bg-white p-1.5 text-black transition-colors hover:bg-[#D0D0D0] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+                  >
+                    <span className="material-symbols-outlined text-xl font-bold">arrow_upward</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -278,7 +310,7 @@ export default function ChatArea({ onOpenAddSources }) {
                 ? `${selectedDocuments.length} indexed documents selected for retrieval`
                 : 'Select ready documents from the Sources panel before asking a question.'}
             </div>
-            <div>{chatError || 'Answers are grounded in retrieved snippets and may still need verification.'}</div>
+            <div>{chatError ? '' : 'Answers are grounded in retrieved snippets and may still need verification.'}</div>
           </div>
         </div>
       </div>
