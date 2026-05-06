@@ -5,6 +5,10 @@ from openai import OpenAI
 from app.core.config import Settings
 
 
+class SSEError(Exception):
+    pass
+
+
 def _word_stream(text: str) -> Generator[str, None, None]:
     for token in text.split():
         yield f"{token} "
@@ -97,14 +101,17 @@ class LLMService:
             }
         )
 
-        stream = client.chat.completions.create(
-            model=resolved_model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            messages=messages,
-            stream=True,
-        )
-        for chunk in stream:
-            delta = chunk.choices[0].delta.content if chunk.choices else None
-            if delta:
-                yield delta
+        try:
+            stream = client.chat.completions.create(
+                model=resolved_model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                messages=messages,
+                stream=True,
+            )
+            for chunk in stream:
+                delta = chunk.choices[0].delta.content if chunk.choices else None
+                if delta:
+                    yield delta
+        except Exception as exc:
+            raise SSEError(str(exc)) from exc

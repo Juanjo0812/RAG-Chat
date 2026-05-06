@@ -3,7 +3,14 @@ import logging
 
 from app.core.config import Settings
 from app.core.errors import bad_request
-from app.models.schemas import ChatFinalResponse, ChatRequest, RetrievalDebugResponse
+from app.models.schemas import (
+    ChatFinalResponse,
+    ChatListResponse,
+    ChatMessageListResponse,
+    ChatRequest,
+    ChatSessionSummary,
+    RetrievalDebugResponse,
+)
 from app.rag.retrieval import (
     build_citations,
     build_retrieval_debug,
@@ -105,6 +112,18 @@ class ChatService:
 
         return standalone_query, detected_prompt_id, lexical_results, vector_results, fused_results, ranked_results
 
+    def list_chats(self) -> ChatListResponse:
+        sessions = self.repository.list_chat_sessions()
+        items = [ChatSessionSummary.model_validate(session) for session in sessions]
+        return ChatListResponse(items=items, total=len(items))
+
+    def get_chat_messages(self, chat_id: str) -> ChatMessageListResponse:
+        messages = self.repository.get_chat_messages(chat_id)
+        return ChatMessageListResponse(items=messages)
+
+    def delete_chat(self, chat_id: str) -> bool:
+        return self.repository.delete_chat_session(chat_id)
+
     def validate_request(self, payload: ChatRequest) -> None:
         if not payload.document_ids:
             raise bad_request("Select at least one document before asking a question.")
@@ -134,38 +153,43 @@ class ChatService:
         context_blocks = self._context_blocks(ranked_results[: self.settings.context_limit])
         citation_payload = [item.model_dump() for item in citations]
         logger.info("final_context_to_llm=%s", context_blocks)
-        for token in self.llm_service.stream_answer(
-            model_name=payload.model,
-            system_prompt=payload.settings.system_prompt,
-            history_messages=history_messages,
-            user_question=payload.message,
-            context_blocks=context_blocks,
-            temperature=payload.settings.temperature,
-            max_tokens=payload.settings.max_tokens,
-            citations=citation_payload,
-            support_level=support,
-            detected_prompt_id=detected_prompt_id,
-        ):
-            answer_chunks.append(token)
-            yield sse_event("token", {"content": token})
 
-        answer = "".join(answer_chunks).strip()
-        if not answer:
-            answer = self.llm_service.heuristic_answer(payload.message, citation_payload, support)
+        try:
+            for token in self.llm_service.stream_answer(
+                model_name=payload.model,
+                system_prompt=payload.settings.system_prompt,
+                history_messages=history_messages,
+                user_question=payload.message,
+                context_blocks=context_blocks,
+                temperature=payload.settings.temperature,
+                max_tokens=payload.settings.max_tokens,
+                citations=citation_payload,
+                support_level=support,
+                detected_prompt_id=detected_prompt_id,
+            ):
+                answer_chunks.append(token)
+                yield sse_event("token", {"content": token})
 
-        if payload.chat_id:
-            self.repository.save_chat_message(payload.chat_id, "user", payload.message)
-            self.repository.save_chat_message(payload.chat_id, "assistant", answer)
+            answer = "".join(answer_chunks).strip()
+            if not answer:
+                answer = self.llm_service.heuristic_answer(payload.message, citation_payload, support)
 
-        final = ChatFinalResponse(
-            answer=answer,
-            citations=citations,
-            support_level=support,
-            retrieval_debug=retrieval_debug if payload.include_debug else None,
-            standalone_query=standalone_query,
-        )
-        yield sse_event("final", final.model_dump())
-        yield "event: done\ndata: {}\n\n"
+            if payload.chat_id:
+                self.repository.save_chat_message(payload.chat_id, "user", payload.message)
+                self.repository.save_chat_message(payload.chat_id, "assistant", answer)
+
+            final = ChatFinalResponse(
+                answer=answer,
+                citations=citations,
+                support_level=support,
+                retrieval_debug=retrieval_debug if payload.include_debug else None,
+                standalone_query=standalone_query,
+            )
+            yield sse_event("final", final.model_dump())
+        except Exception as exc:
+            yield sse_event("error", {"detail": str(exc)})
+        finally:
+            yield "event: done\ndata: {}\n\n"
 
     def debug_retrieval(self, payload: ChatRequest) -> RetrievalDebugResponse:
         standalone_query, detected_prompt_id, lexical_results, vector_results, fused_results, ranked_results = self._retrieve(payload)
