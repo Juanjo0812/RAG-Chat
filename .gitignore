@@ -1,6 +1,8 @@
 node_modules/
 dist/
 build/
+.playwright-cli/
+*.log
 .env
 !.env.example
 .venv/

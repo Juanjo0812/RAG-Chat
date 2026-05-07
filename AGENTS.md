@@ -56,9 +56,13 @@ Debe soportar:
 
 6. Infraestructura
 
-El sistema debe poder ejecutarse mediante Docker.
+El despliegue inicial será en Vercel para el frontend.
 
-Debe diseñarse pensando en despliegue futuro en la nube usando servicios gratuitos cuando sea posible.
+El backend FastAPI debe exponerse como una API pública separada o adaptarse a un entorno compatible con ASGI/serverless.
+
+El frontend debe consumir la API mediante `VITE_API_BASE_URL`.
+
+La infraestructura de contenedores queda fuera de alcance por ahora.
 
 7. Elección de servicios externos
 
@@ -66,7 +70,8 @@ La elección de bases de datos, motores de búsqueda o almacenamiento debe consi
 
 - disponibilidad gratuita
 - facilidad de despliegue en la nube
-- compatibilidad con Docker
+- compatibilidad con Vercel para el frontend
+- compatibilidad con hosting gratuito o de bajo costo para el backend
 
 8. Uso del contexto del repositorio
 

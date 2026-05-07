@@ -1,18 +1,22 @@
 # Reference implementation of a RAG pipeline.
 # This file is only for conceptual guidance.
 # It should not be used directly in production code.
+# It intentionally uses external APIs only; no local embedding or reranking models.
 
 import json
 import os
 
+import httpx
 import openai
 from dotenv import load_dotenv
 from lunr import lunr
-from sentence_transformers import CrossEncoder
 
-# Setup the OpenAI client to use either Azure, OpenAI.com, or Ollama API
+# Setup an OpenAI-compatible external API client.
 load_dotenv(override=True)
 API_HOST = os.getenv("API_HOST", "github")
+VOYAGE_API_KEY = os.getenv("VOYAGE_API_KEY")
+VOYAGE_RERANK_MODEL = os.getenv("VOYAGE_RERANK_MODEL", "rerank-2-lite")
+VOYAGE_BASE_URL = os.getenv("VOYAGE_BASE_URL", "https://api.voyageai.com/v1")
 
 
 if API_HOST == "github":
@@ -80,12 +84,38 @@ def reciprocal_rank_fusion(text_results, vector_results, k=60):
 
 def rerank(query, retrieved_documents):
     """
-    Rerank the results using a cross-encoder model.
+    Rerank the results using VoyageAI's external rerank API.
+
+    If VOYAGE_API_KEY is not configured, keep the RRF order.
     """
-    encoder = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
-    scores = encoder.predict([(query, doc["text"]) for doc in retrieved_documents])
-    scored_documents = [v for _, v in sorted(zip(scores, retrieved_documents), reverse=True)]
-    return scored_documents
+    if not VOYAGE_API_KEY:
+        return retrieved_documents
+
+    response = httpx.post(
+        f"{VOYAGE_BASE_URL}/rerank",
+        headers={
+            "Authorization": f"Bearer {VOYAGE_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": VOYAGE_RERANK_MODEL,
+            "query": query,
+            "documents": [doc["text"] for doc in retrieved_documents],
+            "top_k": len(retrieved_documents),
+        },
+        timeout=30.0,
+    )
+    response.raise_for_status()
+
+    reranked_documents = []
+    for item in response.json().get("data", []):
+        index = item.get("index")
+        if index is None or index >= len(retrieved_documents):
+            continue
+        document = {**retrieved_documents[index], "rerank_score": item.get("relevance_score", 0.0)}
+        reranked_documents.append(document)
+
+    return reranked_documents or retrieved_documents
 
 
 def hybrid_search(query, limit):

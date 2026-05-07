@@ -1,10 +1,10 @@
 # NEXUS — Grounded RAG Chat
 
-A fully local, API-driven RAG chatbot that answers questions **only from your uploaded documents**, with auditable citations, hybrid search, and streaming responses. Built to demonstrate precise retrieval-augmented generation — not to hallucinate.
+A locally runnable, API-driven RAG chatbot that answers questions **only from your uploaded documents**, with auditable citations, hybrid search, and streaming responses. Built to demonstrate precise retrieval-augmented generation — not to hallucinate.
 
 ## Why this exists
 
-Most RAG demos do a single vector search and call it a day. NEXUS combines **lexical (BM25-like) + vector search** fused through **Reciprocal Rank Fusion (RRF)** and refined with a **cross-encoder reranker**, so the LLM sees only the most relevant chunks — not noise. Every answer is grounded, cited, and debuggable.
+Most RAG demos do a single vector search and call it a day. NEXUS combines **lexical (BM25-like) + vector search** fused through **Reciprocal Rank Fusion (RRF)** and refined with **VoyageAI reranking**, so the LLM sees only the most relevant chunks — not noise. Every answer is grounded, cited, and debuggable.
 
 ## Architecture
 
@@ -23,8 +23,8 @@ Most RAG demos do a single vector search and call it a day. NEXUS combines **lex
                                      │  │               │         │  │
                                      │  │          RRF Fusion     │  │
                                      │  │               │         │  │
-                                     │  │         Cross-Encoder   │  │
-                                     │  │          (Reranking)    │  │
+                                     │  │      VoyageAI Rerank    │  │
+                                     │  │          API            │  │
                                      │  │               │         │  │
                                      │  │          LLM Context    │  │
                                      │  └────────────────────────┘  │
@@ -38,7 +38,7 @@ Most RAG demos do a single vector search and call it a day. NEXUS combines **lex
 ## Features
 
 - **Hybrid search** — lexical (token overlap with cosine normalization) + vector (cosine similarity via VoyageAI embeddings), fused with Reciprocal Rank Fusion
-- **Cross-encoder reranking** — VoyageAI `rerank-2-lite` re-scores the top candidates for precision
+- **Reranking API** — VoyageAI `rerank-2-lite` re-scores the top candidates for precision
 - **Streaming SSE** — the LLM response streams token-by-token to the frontend
 - **Grounded citations** — every answer includes `[1]`, `[2]` references to source chunks with file name, page number, and snippet
 - **Support level** — each answer is classified as `supported`, `partial`, or `not_supported`
@@ -84,6 +84,16 @@ npm run dev
 
 Open `http://localhost:5173`
 
+### Deployment target
+
+The frontend is intended to deploy to **Vercel** as a Vite app.
+
+| Piece | Deployment note |
+|-------|-----------------|
+| Frontend | Deploy `frontend/` to Vercel. Configure `VITE_API_BASE_URL` with the public backend URL ending in `/api/v1`. |
+| Backend | FastAPI still needs a public API host. Vercel can consume it, but the current backend is not packaged as a Vercel serverless function. |
+| Secrets | Keep API keys in environment variables only. Never commit `.env`. |
+
 ### First Query
 
 1. Click **Add Sources** → upload a PDF, DOCX, or text file
@@ -95,11 +105,16 @@ Open `http://localhost:5173`
 
 | Method | Path | Description |
 |--------|------|-------------|
+| `GET` | `/health` | Backend health check |
 | `POST` | `/api/v1/files` | Upload one or more files |
+| `GET` | `/api/v1/documents` | List indexed documents, paginated with `page` and `page_size` |
+| `DELETE` | `/api/v1/documents/{document_id}` | Delete a document and its chunks |
 | `POST` | `/api/v1/ingestions` | Start chunking + indexing for uploaded files |
-| `GET` | `/api/v1/ingestions/{id}` | Check ingestion job status |
-| `GET` | `/api/v1/documents` | List indexed documents (paginated) |
-| `POST` | `/api/v1/chat/messages/stream` | Send a question, receive SSE stream with answer + citations |
+| `GET` | `/api/v1/ingestions/{job_id}` | Check ingestion job status |
+| `GET` | `/api/v1/chats` | List saved chat sessions |
+| `GET` | `/api/v1/chats/{chat_id}/messages` | List messages for a chat |
+| `DELETE` | `/api/v1/chats/{chat_id}` | Delete a chat session and its messages |
+| `POST` | `/api/v1/chat/messages/stream` | Send a question and receive an SSE stream with retrieval metadata, tokens, and final answer |
 | `POST` | `/api/v1/chat/retrieval-debug` | Inspect retrieval pipeline without calling LLM |
 
 ## Tech Stack
@@ -114,12 +129,16 @@ Open `http://localhost:5173`
 | Reranking | VoyageAI `rerank-2-lite` |
 | PDF Parsing | PyMuPDF (primary) + pypdf (fallback) |
 | Storage | Local filesystem + JSON repository |
+| Frontend deployment | Vercel |
 
 ## Project structure
 
 ```
 backend/
+  .env.example          # environment template; real .env stays local/ignored
+  requirements.txt      # Python backend dependencies
   app/
+    api/router.py        # /api/v1 router composition
     api/v1/endpoints/    # chat, documents, files, ingestions
     core/                # config, error helpers
     models/              # Pydantic schemas
@@ -129,11 +148,16 @@ backend/
   data/                  # uploaded files + processed chunks (gitignored)
 
 frontend/
+  package.json
+  vite.config.js
+  public/               # static assets
   src/
     api/                 # REST client + SSE streaming
     components/          # ChatArea, Sidebar, SourcesDrawer, etc.
     hooks/               # useChatStream
     store/               # Zustand chat store
+    App.jsx              # UI composition
+    main.jsx             # React entrypoint
 ```
 
 ## License

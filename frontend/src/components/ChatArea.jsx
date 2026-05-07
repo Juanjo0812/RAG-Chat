@@ -185,8 +185,8 @@ export default function ChatArea({ onOpenAddSources }) {
             {messages.map((message) => (
               message.role === 'user' ? (
                 <div key={message.id} className="flex flex-row-reverse items-start gap-4">
-                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--hover-state)]">
-                    <span className="material-symbols-outlined text-lg text-white">person</span>
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--hover-state)]">
+                    <img src="/user.png" alt="User Avatar" className="h-full w-full object-cover" />
                   </div>
                   <div className="max-w-[80%]">
                     <div className="whitespace-pre-wrap rounded-2xl border border-[var(--border-color)] bg-[var(--hover-state)] p-4 text-sm text-white">
@@ -196,8 +196,8 @@ export default function ChatArea({ onOpenAddSources }) {
                 </div>
               ) : (
                 <div key={message.id} className="group flex items-start gap-4">
-                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded border border-[var(--border-color)] bg-[var(--bg-card)]">
-                    <span className="material-symbols-outlined text-lg text-white">bolt</span>
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded border border-[var(--border-color)] bg-[var(--bg-card)]">
+                    <img src="/logo.png" alt="Bot Logo" className="h-full w-full object-cover" />
                   </div>
                   <div className="flex-1 space-y-3">
                     <div className={`rounded-2xl border p-5 text-sm leading-relaxed text-[var(--text-primary)] ${message.error ? 'border-red-400/25 bg-red-500/5' : 'border-[var(--border-color)] bg-[var(--bg-card)]'}`}>
@@ -247,8 +247,8 @@ export default function ChatArea({ onOpenAddSources }) {
 
             {isStreaming && (
               <div className="flex items-start gap-4">
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded border border-[var(--border-color)] bg-[var(--bg-card)]">
-                  <span className="material-symbols-outlined text-lg text-white">bolt</span>
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded border border-[var(--border-color)] bg-[var(--bg-card)]">
+                  <img src="/logo.png" alt="Bot Logo" className="h-full w-full object-cover" />
                 </div>
                 <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5">
                   <div className="dot-pulse flex gap-1.5">
