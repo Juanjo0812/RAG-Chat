@@ -132,3 +132,18 @@ class StoredChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
+
+
+class ChatSessionSummary(BaseModel):
+    id: str
+    title: str | None = None
+    updated_at: datetime
+
+
+class ChatListResponse(BaseModel):
+    items: list[ChatSessionSummary]
+    total: int
+
+
+class ChatMessageListResponse(BaseModel):
+    items: list[StoredChatMessage]

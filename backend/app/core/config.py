@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     repository_file: Path = Path(__file__).resolve().parents[2] / "data" / "processed" / "repository.json"
 
     default_model: str = "groq:llama-3.1-8b-instant"
+    max_upload_size_mb: int = 50
+    allowed_upload_extensions: list[str] = Field(default_factory=lambda: [".pdf", ".txt", ".md", ".docx"])
     chunk_size: int = 900
     chunk_overlap: int = 150
     retrieval_limit: int = 12

@@ -12,6 +12,11 @@ class LocalFileStorage:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
+    def delete_raw_files(self, document_id: str) -> None:
+        target_dir = self.settings.raw_dir / document_id
+        if target_dir.exists():
+            shutil.rmtree(target_dir)
+
     async def save_upload(self, upload: UploadFile) -> dict:
         document_id = str(uuid4())
         suffix = Path(upload.filename or "").suffix.lower()

@@ -2,10 +2,11 @@ node_modules/
 dist/
 build/
 .env
-.env.*
+!.env.example
 .venv/
 backend/data/raw/*
 backend/data/processed/*
+.atl/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/

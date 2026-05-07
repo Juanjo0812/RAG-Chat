@@ -10,7 +10,7 @@ import { listDocuments } from './api/client';
 function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [addSourcesOpen, setAddSourcesOpen] = useState(false);
-  const { setDocuments, setApiStatus } = useChatStore();
+  const { setDocuments, setApiStatus, loadChats } = useChatStore();
 
   useEffect(() => {
     let isActive = true;
@@ -26,10 +26,11 @@ function App() {
       }
     }
     loadDocuments();
+    loadChats();
     return () => {
       isActive = false;
     };
-  }, [setApiStatus, setDocuments]);
+  }, [setApiStatus, setDocuments, loadChats]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#0D0D0D] font-['Inter'] text-[#E0E0E0] antialiased">
@@ -38,7 +39,7 @@ function App() {
         onOpenAddSources={() => setAddSourcesOpen(true)}
       />
 
-      <main className="relative flex min-w-0 flex-1 flex-col border-x border-[#2A2A2A] bg-[var(--bg-main)]">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden border-x border-[#2A2A2A] bg-[var(--bg-main)]">
         <ChatArea onOpenAddSources={() => setAddSourcesOpen(true)} />
       </main>
 

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useChatStore } from '../store/chatStore';
+import { deleteDocument } from '../api/client';
 
 function documentStatusTone(status) {
   if (status === 'ready') return 'border-green-400/25 text-green-300';
@@ -23,7 +24,10 @@ export default function SourcesDrawer() {
     toggleSources,
     toggleDocumentSelection,
     setAllReadyDocumentsSelected,
+    setDocuments,
   } = useChatStore();
+  const [confirmId, setConfirmId] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
 
   const currentChat = chats.find((chat) => chat.id === activeChat);
   const latestAssistantMessage = [...(currentChat?.messages || [])]
@@ -59,6 +63,11 @@ export default function SourcesDrawer() {
               <button onClick={() => setAllReadyDocumentsSelected(false)} className="transition-colors hover:text-white">None</button>
             </div>
           </div>
+          {deleteError && (
+            <div className="mb-3 rounded-xl border border-red-400/25 bg-red-400/10 p-3 text-xs text-red-300">
+              {deleteError}
+            </div>
+          )}
           <div className="space-y-2">
             {documents.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border-color)] p-4 text-xs text-[var(--text-secondary)]">
@@ -66,28 +75,68 @@ export default function SourcesDrawer() {
               </div>
             ) : (
               documents.map((document) => (
-                <button
+                <div
                   key={document.id}
-                  onClick={() => document.status === 'ready' && toggleDocumentSelection(document.id)}
                   className={`w-full rounded-xl border bg-[var(--bg-card)] p-3 text-left transition-colors ${
                     document.selected ? 'border-white/50' : 'border-[var(--border-color)]'
-                  } ${document.status === 'ready' ? 'hover:border-white' : 'cursor-default opacity-80'}`}
+                  } ${document.status === 'ready' ? 'hover:border-white' : 'opacity-80'}`}
                 >
                   <div className="mb-1 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                    <button
+                      onClick={() => document.status === 'ready' && toggleDocumentSelection(document.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
                       <div className="truncate text-xs font-semibold text-white">{document.file_name}</div>
                       <div className="mt-1 text-[10px] text-[var(--text-secondary)]">
                         {document.chunk_count || 0} chunks
                       </div>
-                    </div>
-                    <div className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${documentStatusTone(document.status)}`}>
-                      {document.status}
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <div className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${documentStatusTone(document.status)}`}>
+                        {document.status}
+                      </div>
+                      {confirmId === document.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={async () => {
+                              try {
+                                await deleteDocument(document.id);
+                                setDocuments(documents.filter((d) => d.id !== document.id));
+                                setDeleteError(null);
+                              } catch (err) {
+                                setDeleteError(err.message || 'Failed to delete document.');
+                              }
+                              setConfirmId(null);
+                            }}
+                            className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-500/30"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            onClick={() => setConfirmId(null)}
+                            className="rounded bg-white/5 px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:bg-white/10"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setDeleteError(null);
+                            setConfirmId(document.id);
+                          }}
+                          className="rounded p-1 text-[var(--text-secondary)] transition-colors hover:text-red-300"
+                          title="Delete document"
+                        >
+                          <span className="material-symbols-outlined text-sm">delete</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                   {document.last_error && (
                     <div className="mt-2 text-[10px] text-red-300">{document.last_error}</div>
                   )}
-                </button>
+                </div>
               ))
             )}
           </div>

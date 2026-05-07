@@ -62,3 +62,48 @@
 }
 
 textarea:focus { outline: none; box-shadow: none; }
+
+/* ── Spline 3D background ── */
+.spline-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    /* Shift down so head clears the solid header bar */
+    transform: scale(1.4) translateY(8%);
+    transform-origin: center center;
+    /* Focused spotlight halo — circular glow around the robot */
+    -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 42%, black 25%, transparent 80%);
+    mask-image: radial-gradient(ellipse 50% 50% at 50% 42%, black 25%, transparent 80%);
+}
+/* Let the Spline canvas fill its container */
+.spline-bg > div,
+.spline-bg canvas {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* All chat content floats above the 3D layer */
+.chat-content-layer {
+    position: relative;
+    z-index: 1;
+}
+
+/* Messages fade in/out at top and bottom edges */
+.chat-messages-fade {
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        black 22%,
+        black 88%,
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        black 22%,
+        black 88%,
+        transparent 100%
+    );
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MODEL_OPTIONS, useChatStore } from '../store/chatStore';
 import { useChatStream } from '../hooks/useChatStream';
+import SplineBackground from './SplineBackground';
 
 function modelLabel(modelId) {
   return MODEL_OPTIONS.find((option) => option.id === modelId)?.label || modelId;
@@ -33,7 +34,7 @@ export default function ChatArea({ onOpenAddSources }) {
   const [inputVal, setInputVal] = useState('');
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
 
-  const messagesEndRef = useRef(null);
+  const scrollContainerRef = useRef(null);
 
   const currentChat = chats.find((chat) => chat.id === activeChat);
   const messages = currentChat?.messages || [];
@@ -41,7 +42,8 @@ export default function ChatArea({ onOpenAddSources }) {
   const lastAssistantMessageId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = scrollContainerRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, isStreaming]);
 
   async function handleSend() {
@@ -81,7 +83,7 @@ export default function ChatArea({ onOpenAddSources }) {
 
   return (
     <>
-      <header className="flex h-14 flex-shrink-0 items-center justify-between border-b border-[var(--border-color)] px-5">
+      <header className="relative z-10 flex h-14 flex-shrink-0 items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-main)] px-5">
         <div className="flex items-center gap-3">
           <button onClick={toggleSidebar} className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover-state)] hover:text-white">
             <span className="material-symbols-outlined text-xl">menu</span>
@@ -148,12 +150,15 @@ export default function ChatArea({ onOpenAddSources }) {
         </div>
       </header>
 
-      <div className="custom-scrollbar flex-1 overflow-y-auto">
+      {/* 3D Robot — absolute within <main>, stays fixed regardless of chat state */}
+      <SplineBackground />
+
+      {/* Scrollable content — fade mask applied only when messages exist */}
+      <div ref={scrollContainerRef} className={`custom-scrollbar chat-content-layer flex-1 overflow-y-auto ${messages.length > 0 ? 'chat-messages-fade' : ''}`}>
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-            <div className="mb-6 select-none text-5xl font-black tracking-[-0.06em] text-white">N</div>
+          <div className="flex h-full flex-col items-center justify-center px-6 pt-32 text-center">
             <h1 className="mb-2 text-2xl font-bold text-white">Welcome to NEXUS</h1>
-            <p className="mb-8 max-w-md text-sm text-[var(--text-secondary)]">
+            <p className="mb-8 max-w-md text-sm text-gray-300">
               Upload documents, index chunks, then ask grounded questions with citations and retrieval evidence.
             </p>
             <div className="grid w-full max-w-lg grid-cols-2 gap-3">
@@ -176,7 +181,7 @@ export default function ChatArea({ onOpenAddSources }) {
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-3xl space-y-6 px-6 py-8">
+          <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-20">
             {messages.map((message) => (
               message.role === 'user' ? (
                 <div key={message.id} className="flex flex-row-reverse items-start gap-4">
@@ -254,12 +259,12 @@ export default function ChatArea({ onOpenAddSources }) {
                 </div>
               </div>
             )}
-            <div ref={messagesEndRef} />
+
           </div>
         )}
       </div>
 
-      <div className="p-4 pt-2">
+      <div className="chat-content-layer p-4 pt-2">
         <div className="mx-auto max-w-3xl">
           {chatError && (
             <div className="mb-2 rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">

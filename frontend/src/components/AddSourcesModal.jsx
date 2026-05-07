@@ -2,10 +2,20 @@ import React, { useRef, useState } from 'react';
 import { createIngestion, getIngestion, listDocuments, uploadFiles } from '../api/client';
 import { useChatStore } from '../store/chatStore';
 
+const MAX_FILE_SIZE_MB = 50;
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
 function wait(ms) {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
+}
+
+function validateFileSize(file) {
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return `${file.name} exceeds the ${MAX_FILE_SIZE_MB}MB limit.`;
+  }
+  return null;
 }
 
 export default function AddSourcesModal({ onClose }) {
@@ -16,16 +26,44 @@ export default function AddSourcesModal({ onClose }) {
   const fileInputRef = useRef(null);
   const { upsertDocuments, updateIngestion, setApiStatus } = useChatStore();
 
+  function filterValidFiles(selectedFiles) {
+    const validFiles = [];
+    const errors = [];
+    for (const file of selectedFiles) {
+      const error = validateFileSize(file);
+      if (error) {
+        errors.push(error);
+      } else {
+        validFiles.push(file);
+      }
+    }
+    return { validFiles, errors };
+  }
+
   function handleFileChange(event) {
     if (event.target.files) {
-      setFiles((previous) => [...previous, ...Array.from(event.target.files)]);
+      const selected = Array.from(event.target.files);
+      const { validFiles, errors } = filterValidFiles(selected);
+      if (errors.length > 0) {
+        setError(errors.join(' '));
+      }
+      if (validFiles.length > 0) {
+        setFiles((previous) => [...previous, ...validFiles]);
+      }
     }
   }
 
   function handleDrop(event) {
     event.preventDefault();
     if (event.dataTransfer.files) {
-      setFiles((previous) => [...previous, ...Array.from(event.dataTransfer.files)]);
+      const selected = Array.from(event.dataTransfer.files);
+      const { validFiles, errors } = filterValidFiles(selected);
+      if (errors.length > 0) {
+        setError(errors.join(' '));
+      }
+      if (validFiles.length > 0) {
+        setFiles((previous) => [...previous, ...validFiles]);
+      }
     }
   }
 
@@ -35,12 +73,17 @@ export default function AddSourcesModal({ onClose }) {
 
   async function handleUpload() {
     if (!files.length || isWorking) return;
+    const { validFiles, errors } = filterValidFiles(files);
+    if (validFiles.length === 0) {
+      setError(errors.join(' ') || 'No valid files to upload.');
+      return;
+    }
     setError('');
     setIsWorking(true);
     setStatusMessage('Uploading files...');
 
     try {
-      const uploaded = await uploadFiles(files);
+      const uploaded = await uploadFiles(validFiles);
       upsertDocuments(uploaded.items || []);
 
       setStatusMessage('Indexing and chunking documents...');

@@ -36,8 +36,9 @@ export default function Sidebar({ onOpenSettings, onOpenAddSources }) {
     <aside className={`sidebar-transition flex flex-shrink-0 flex-col bg-[var(--bg-sidebar)] ${sidebarOpen ? 'w-72' : 'w-0 overflow-hidden'}`}>
       <div className="whitespace-nowrap p-5 pb-3">
         <div className="mb-5">
-          <div className="mb-0.5 flex items-center gap-2">
-            <span className="select-none text-[22px] font-black tracking-[-0.04em] text-white">NEXUS</span>
+          <div className="flex items-center gap-2 mb-0.5">
+            <img src="/logo.png" alt="NEXUS Logo" className="w-6 h-6 object-cover rounded-md" />
+            <span className="text-[22px] font-black text-white tracking-[-0.04em] select-none">NEXUS</span>
           </div>
           <p className="text-[9px] font-semibold uppercase tracking-[0.25em] text-[var(--text-secondary)]">Grounded RAG Chat</p>
         </div>

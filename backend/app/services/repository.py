@@ -109,6 +109,24 @@ class JsonRepository:
             self._save(state)
         return job
 
+    def delete_document(self, document_id: str) -> bool:
+        with self.lock:
+            state = self._load()
+            if document_id not in state["documents"]:
+                return False
+            del state["documents"][document_id]
+            self._save(state)
+        return True
+
+    def delete_chunks_by_document(self, document_id: str) -> int:
+        with self.lock:
+            state = self._load()
+            chunk_ids = [chunk_id for chunk_id, payload in state["chunks"].items() if payload["document_id"] == document_id]
+            for chunk_id in chunk_ids:
+                del state["chunks"][chunk_id]
+            self._save(state)
+        return len(chunk_ids)
+
     def replace_chunks(self, document_id: str, chunks: list[StoredChunk]) -> None:
         with self.lock:
             state = self._load()
@@ -143,3 +161,29 @@ class JsonRepository:
             state["chat_messages"][message.id] = message.model_dump(mode="json")
             self._save(state)
         return message
+
+    def list_chat_sessions(self, *, limit: int = 20) -> list[dict]:
+        with self.lock:
+            state = self._load()
+            sessions = list(state["chat_sessions"].values())
+        sessions.sort(key=lambda item: item.get("updated_at", ""), reverse=True)
+        return sessions[:limit]
+
+    def get_chat_messages(self, chat_id: str) -> list[StoredChatMessage]:
+        with self.lock:
+            state = self._load()
+            messages = [StoredChatMessage.model_validate(item) for item in state["chat_messages"].values() if item["chat_id"] == chat_id]
+        messages.sort(key=lambda item: item.created_at)
+        return messages
+
+    def delete_chat_session(self, chat_id: str) -> bool:
+        with self.lock:
+            state = self._load()
+            if chat_id not in state["chat_sessions"]:
+                return False
+            del state["chat_sessions"][chat_id]
+            message_ids = [msg_id for msg_id, payload in state["chat_messages"].items() if payload["chat_id"] == chat_id]
+            for msg_id in message_ids:
+                del state["chat_messages"][msg_id]
+            self._save(state)
+        return True
